@@ -1,8 +1,11 @@
 import path from "node:path";
 import express from "express";
+import { lotRouter } from "./route/lot.route";
 
 const app = express();
 app.use(express.json());
+
+app.use("/api/lots", lotRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Route inconnue" });
