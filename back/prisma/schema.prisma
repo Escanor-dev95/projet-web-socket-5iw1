@@ -1,0 +1,141 @@
+// Schéma de la base — projet WTR (enchères en direct)
+// PostgreSQL + Prisma
+// Les prix sont stockés en centimes (Int) pour éviter les erreurs d'arrondi.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum LotStatus {
+  PENDING // créé, pas encore ouvert
+  OPEN // enchères en cours
+  CLOSED // terminé
+}
+
+enum NotificationType {
+  OUTBID // « Vous avez été surenchéri »
+  WON // « Vous avez remporté le lot »
+  MESSAGE // message reçu / événement dans un salon
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now())
+
+  lotsCreated   Lot[]          @relation("LotCreator")
+  lotsWon       Lot[]          @relation("LotWinner")
+  bids          Bid[]
+  messages      Message[]
+  news          News[]
+  exclusions      Exclusion[]    @relation("ExcludedUser")
+  exclusionsGiven Exclusion[]    @relation("ExclusionAuthor")
+  notifications Notification[]
+}
+
+model Lot {
+  id            Int       @id @default(autoincrement())
+  title         String
+  description   String?
+  imageUrl      String?
+  startingPrice Int // centimes
+  currentPrice  Int // centimes, mis à jour à chaque offre acceptée
+  durationSec   Int // durée prévue de la vente
+  status        LotStatus @default(PENDING)
+  startsAt      DateTime?
+  endsAt        DateTime? // repoussé de 30 s si offre dans les 30 dernières secondes
+  createdAt     DateTime  @default(now())
+
+  createdById Int
+  createdBy   User  @relation("LotCreator", fields: [createdById], references: [id])
+  winnerId    Int?
+  winner      User? @relation("LotWinner", fields: [winnerId], references: [id])
+
+  bids     Bid[]
+  messages Message[]
+  exclusions Exclusion[]
+
+  @@index([status])
+}
+
+model Bid {
+  id        Int      @id @default(autoincrement())
+  amount    Int // centimes
+  createdAt DateTime @default(now())
+
+  lotId  Int
+  lot    Lot  @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+
+  @@index([lotId, amount])
+}
+
+model Message {
+  id        Int      @id @default(autoincrement())
+  content   String
+  createdAt DateTime @default(now())
+
+  lotId  Int
+  lot    Lot  @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+
+  @@index([lotId, createdAt])
+}
+
+model News {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+
+  authorId Int
+  author   User @relation(fields: [authorId], references: [id])
+
+  @@index([createdAt])
+}
+
+// Exclusion d'un user d'une salle (modération)
+model Exclusion {
+  id        Int      @id @default(autoincrement())
+  reason    String?
+  createdAt DateTime @default(now())
+
+  lotId      Int
+  lot        Lot  @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  userId     Int
+  user       User @relation("ExcludedUser", fields: [userId], references: [id])
+  excludedById Int
+  excludedBy   User @relation("ExclusionAuthor", fields: [excludedById], references: [id])
+
+  @@unique([lotId, userId])
+}
+
+// Gardées en base pour pouvoir renvoyer les notifs manquées
+// à la reconnexion SSE (via Last-Event-ID = id de la notif)
+model Notification {
+  id        Int              @id @default(autoincrement())
+  type      NotificationType
+  payload   Json // ex : { lotId, lotTitle, amount }
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, id])
+}

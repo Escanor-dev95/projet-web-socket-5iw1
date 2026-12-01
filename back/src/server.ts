@@ -1,0 +1,16 @@
+import path from "node:path";
+import express from "express";
+
+const app = express();
+app.use(express.json());
+
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "Route inconnue" });
+});
+
+app.use(express.static("public"));
+app.use((_req, res) => {
+  res.sendFile(path.resolve("public/index.html"));
+});
+
+app.listen(3000, () => console.log("Serveur démarré"));
