@@ -1,7 +1,6 @@
 import path from "node:path";
 import express from "express";
 import { lotRouter } from "./route/lot.route";
-import { notificationRouter } from "./route/notification.route";
 import { restoreTimers } from "./service/lot.service";
 import { newsRouter } from "./route/news.route";
 import { streamRouter } from "./route/stream.route";
@@ -10,7 +9,6 @@ const app = express();
 app.use(express.json());
 
 app.use("/api/lots", lotRouter);
-app.use("/api/notifications", notificationRouter);
 app.use("/api/stream", streamRouter);
 app.use("/api/news", newsRouter);
 
