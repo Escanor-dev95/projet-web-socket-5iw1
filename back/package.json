@@ -4,10 +4,12 @@
   "type": "module",
   "scripts": {
     "start": "prisma db push --skip-generate && tsx src/server.ts",
-    "typecheck": "prisma generate && tsc"
+    "typecheck": "prisma generate && tsc",
+    "seed": "tsx src/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
+    "bcryptjs": "^3.0.3",
     "express": "^5.1.0",
     "prisma": "6.19.3",
     "tsx": "^4.20.0"
