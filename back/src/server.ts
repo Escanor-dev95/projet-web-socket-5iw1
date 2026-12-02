@@ -1,6 +1,7 @@
 import path from "node:path";
 import express from "express";
 import { lotRouter } from "./route/lot.route";
+import { restoreTimers } from "./service/lot.service";
 
 const app = express();
 app.use(express.json());
@@ -16,4 +17,8 @@ app.use((_req, res) => {
   res.sendFile(path.resolve("public/index.html"));
 });
 
-app.listen(3000, () => console.log("Serveur démarré"));
+app.listen(3000, async () => {
+  console.log("Serveur démarré");
+  const count = await restoreTimers();
+  console.log(`${count} lot(s) ouvert(s) reprogrammé(s)`);
+});

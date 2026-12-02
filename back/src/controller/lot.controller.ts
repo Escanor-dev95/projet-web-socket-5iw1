@@ -1,21 +1,6 @@
 import type { Request, Response } from "express";
 import { LotStatus } from "@prisma/client";
 import * as lotService from "../service/lot.service";
-import { LotError } from "../service/lot.service";
-
-function parseId(req: Request) {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) throw new LotError(400, "Identifiant invalide");
-  return id;
-}
-
-function handle(res: Response, err: unknown) {
-  if (err instanceof LotError) {
-    res.status(err.status).json({ error: err.message });
-    return;
-  }
-  throw err;
-}
 
 export async function create(req: Request, res: Response) {
   const { title, description, imageUrl, startingPrice, durationSec } = req.body ?? {};
@@ -56,17 +41,35 @@ export async function list(req: Request, res: Response) {
 }
 
 export async function detail(req: Request, res: Response) {
-  try {
-    res.json(await lotService.getLot(parseId(req)));
-  } catch (err) {
-    handle(res, err);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ error: "Identifiant invalide" });
+    return;
   }
+
+  const lot = await lotService.getLot(id);
+  if (!lot) {
+    res.status(404).json({ error: "Lot introuvable" });
+    return;
+  }
+  res.json(lot);
 }
 
 export async function open(req: Request, res: Response) {
-  try {
-    res.json(await lotService.openLot(parseId(req)));
-  } catch (err) {
-    handle(res, err);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ error: "Identifiant invalide" });
+    return;
   }
+
+  const lot = await lotService.getLot(id);
+  if (!lot) {
+    res.status(404).json({ error: "Lot introuvable" });
+    return;
+  }
+  if (lot.status !== LotStatus.PENDING) {
+    res.status(409).json({ error: "Ce lot a déjà été ouvert" });
+    return;
+  }
+  res.json(await lotService.openLot(lot));
 }

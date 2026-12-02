@@ -11,7 +11,7 @@ declare global {
 }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
-  const raw = req.header("x-user-id") ?? req.query.userId;
+  const raw = req.header("x-user-id");
   const id = Number(raw);
   if (!Number.isInteger(id)) {
     res.status(401).json({ error: "Non connecté" });

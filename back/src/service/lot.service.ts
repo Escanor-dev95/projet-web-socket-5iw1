@@ -1,13 +1,9 @@
-import { LotStatus } from "@prisma/client";
+import { LotStatus, type Lot } from "@prisma/client";
 import { prisma } from "../db";
 
-export class LotError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
+const timers = new Map<number, NodeJS.Timeout>();
 
-export type CreateLotInput = {
+type CreateLotInput = {
   title: string;
   description?: string;
   imageUrl?: string;
@@ -17,44 +13,62 @@ export type CreateLotInput = {
 
 export function createLot(input: CreateLotInput, createdById: number) {
   return prisma.lot.create({
-    data: {
-      title: input.title,
-      description: input.description,
-      imageUrl: input.imageUrl,
-      startingPrice: input.startingPrice,
-      currentPrice: input.startingPrice,
-      durationSec: input.durationSec,
-      createdById,
-    },
+    data: { ...input, currentPrice: input.startingPrice, createdById },
   });
 }
 
 export function listLots(status?: LotStatus) {
   return prisma.lot.findMany({
-    where: status ? { status } : undefined,
+    where: { status },
     orderBy: { createdAt: "desc" },
-    include: { winner: { select: { id: true, username: true } } },
   });
 }
 
-export async function getLot(id: number) {
-  const lot = await prisma.lot.findUnique({
-    where: { id },
-    include: { winner: { select: { id: true, username: true } } },
-  });
-  if (!lot) throw new LotError(404, "Lot introuvable");
-  return lot;
+export function getLot(id: number) {
+  return prisma.lot.findUnique({ where: { id } });
 }
 
-export async function openLot(id: number) {
-  const lot = await getLot(id);
-  if (lot.status !== LotStatus.PENDING) throw new LotError(409, "Ce lot a déjà été ouvert");
-
+export async function openLot(lot: Lot) {
   const startsAt = new Date();
   const endsAt = new Date(startsAt.getTime() + lot.durationSec * 1000);
   const opened = await prisma.lot.update({
-    where: { id },
+    where: { id: lot.id },
     data: { status: LotStatus.OPEN, startsAt, endsAt },
   });
+  scheduleClose(lot.id, endsAt);
   return opened;
+}
+
+export function scheduleClose(lotId: number, endsAt: Date) {
+  clearTimeout(timers.get(lotId));
+  const delay = Math.max(0, endsAt.getTime() - Date.now());
+  const timer = setTimeout(() => {
+    closeLot(lotId).catch((err) => console.error(`Fermeture du lot ${lotId} impossible :`, err));
+  }, delay);
+  timers.set(lotId, timer);
+}
+
+export async function closeLot(lotId: number) {
+  timers.delete(lotId);
+
+  const lot = await getLot(lotId);
+  if (!lot || lot.status !== LotStatus.OPEN) return;
+
+  const bestBid = await prisma.bid.findFirst({
+    where: { lotId },
+    orderBy: { amount: "desc" },
+  });
+
+  await prisma.lot.update({
+    where: { id: lotId },
+    data: { status: LotStatus.CLOSED, winnerId: bestBid?.userId ?? null },
+  });
+}
+
+export async function restoreTimers() {
+  const openLots = await prisma.lot.findMany({ where: { status: LotStatus.OPEN } });
+  for (const lot of openLots) {
+    scheduleClose(lot.id, lot.endsAt ?? new Date());
+  }
+  return openLots.length;
 }
