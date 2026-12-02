@@ -1,12 +1,14 @@
 import path from "node:path";
 import express from "express";
 import { lotRouter } from "./route/lot.route";
+import { notificationRouter } from "./route/notification.route";
 import { restoreTimers } from "./service/lot.service";
 
 const app = express();
 app.use(express.json());
 
 app.use("/api/lots", lotRouter);
+app.use("/api/notifications", notificationRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Route inconnue" });
