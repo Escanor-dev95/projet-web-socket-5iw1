@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "tsx watch src/server.ts",
     "start": "prisma db push --skip-generate && tsx src/server.ts",
     "typecheck": "prisma generate && tsc",
     "seed": "tsx src/seed.ts"
