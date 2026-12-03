@@ -1,0 +1,88 @@
+<script setup lang="ts">
+	import { io } from 'socket.io-client';
+
+	type Lot = {
+		id: number;
+		title: string;
+		status: 'PENDING' | 'OPEN' | 'CLOSED';
+		currentPrice: number;
+		endsAt: string | null;
+	};
+
+	const statusLabels: Record<string, string> = {
+		PENDING: 'À venir',
+		OPEN: 'En cours',
+		CLOSED: 'Terminée',
+	};
+
+	const route = useRoute();
+	const lotId = Number(route.params.id);
+	const userId = String(route.query.userId ?? '');
+
+	const lot = ref<Lot>();
+	const winner = ref<string | null>(null);
+	const history = ref<string[]>([]);
+	const amount = ref<number>();
+	const error = ref('');
+	const now = ref(Date.now());
+
+	lot.value = await $fetch<Lot>(`/api/lots/${lotId}`);
+
+	const socket = io({ auth: { userId } });
+	socket.emit('room:join', { lotId });
+
+	socket.on('bid:new', (bid) => {
+		if (!lot.value) return;
+		lot.value.currentPrice = bid.amount;
+		lot.value.endsAt = bid.endsAt;
+		history.value.unshift(`${bid.username} a enchéri ${formatPrice(bid.amount)}`);
+	});
+
+	socket.on('lot:closed', (data) => {
+		if (!lot.value) return;
+		lot.value.status = 'CLOSED';
+		lot.value.currentPrice = data.finalPrice;
+		winner.value = data.winner;
+		error.value = '';
+	});
+
+	const timer = setInterval(() => (now.value = Date.now()), 1000);
+
+	onUnmounted(() => {
+		clearInterval(timer);
+		socket.emit('room:leave', { lotId });
+		socket.disconnect();
+	});
+
+	function formatPrice(cents: number) {
+		return `${(cents / 100).toFixed(2)} €`;
+	}
+
+	function placeBid() {
+		error.value = '';
+		const cents = Math.round((amount.value ?? 0) * 100);
+		socket.emit('bid:place', { lotId, amount: cents }, (res: { ok: boolean; reason?: string }) => {
+			if (res.ok) amount.value = undefined;
+			else error.value = res.reason ?? 'Erreur';
+		});
+	}
+</script>
+
+<template>
+	<template v-if="lot">
+		<h1>{{ lot.title }}</h1>
+		<p>{{ statusLabels[lot.status] }} · {{ formatPrice(lot.currentPrice) }}</p>
+		<p v-if="lot.status === 'OPEN' && lot.endsAt">Temps restant : {{ timeLeft(lot.endsAt, now) }}</p>
+		<p v-if="lot.status === 'CLOSED' && winner">Gagnant : {{ winner }}</p>
+
+		<form v-if="lot.status === 'OPEN'" @submit.prevent="placeBid">
+			<input v-model="amount" type="number" min="0.01" step="0.01" placeholder="Votre offre (€)" required />
+			<button>Enchérir</button>
+		</form>
+		<p v-if="error">{{ error }}</p>
+
+		<ul>
+			<li v-for="(line, index) in history" :key="index">{{ line }}</li>
+		</ul>
+	</template>
+</template>

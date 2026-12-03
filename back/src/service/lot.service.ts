@@ -2,6 +2,7 @@ import { LotStatus, type Lot } from "@prisma/client";
 import { prisma } from "../db";
 import { notify } from "./notification.service";
 import { sendDashboard } from "./dashboard.service";
+import { io } from "../socket";
 
 const timers = new Map<number, NodeJS.Timeout>();
 
@@ -60,6 +61,7 @@ export async function closeLot(lotId: number) {
   const bestBid = await prisma.bid.findFirst({
     where: { lotId },
     orderBy: { amount: "desc" },
+    include: { user: { select: { username: true } } },
   });
 
   await prisma.lot.update({
@@ -67,6 +69,12 @@ export async function closeLot(lotId: number) {
     data: { status: LotStatus.CLOSED, winnerId: bestBid?.userId ?? null },
   });
   await sendDashboard();
+
+  io.to(`lot:${lotId}`).emit("lot:closed", {
+    lotId,
+    winner: bestBid?.user.username ?? null,
+    finalPrice: bestBid?.amount ?? lot.currentPrice,
+  });
 
   if (bestBid) {
     await notify(bestBid.userId, "WON", {
