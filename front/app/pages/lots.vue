@@ -24,15 +24,6 @@
 	function formatPrice(cents: number) {
 		return `${(cents / 100).toFixed(2)} €`;
 	}
-
-	function timeLeft(endsAt: string) {
-		const seconds = Math.max(0, Math.floor((new Date(endsAt).getTime() - now.value) / 1000));
-		const hours = Math.floor(seconds / 3600);
-		const minutes = Math.floor((seconds % 3600) / 60);
-		const secs = String(seconds % 60).padStart(2, '0');
-		if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${secs}`;
-		return `${minutes}:${secs}`;
-	}
 </script>
 
 <template>
@@ -43,6 +34,6 @@
 	<article v-for="lot in lots" :key="lot.id">
 		<h2>{{ lot.title }}</h2>
 		<p>{{ statusLabels[lot.status] }} · {{ formatPrice(lot.currentPrice) }}</p>
-		<p v-if="lot.status === 'OPEN' && lot.endsAt">Temps restant : {{ timeLeft(lot.endsAt) }}</p>
+		<p v-if="lot.status === 'OPEN' && lot.endsAt">Temps restant : {{ timeLeft(lot.endsAt, now) }}</p>
 	</article>
 </template>
