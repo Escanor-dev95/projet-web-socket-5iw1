@@ -1,0 +1,55 @@
+<script setup lang="ts">
+	type Notification = {
+		id: number;
+		type: 'WON' | 'OUTBID' | 'MESSAGE';
+		payload: any;
+	};
+
+	const route = useRoute();
+	const messages = ref<{ id: number; text: string }[]>([]);
+	let source: EventSource | undefined;
+
+	function toText(notification: Notification) {
+		const { payload } = notification;
+		if (notification.type === 'WON') {
+			return `Vous avez remporté le lot « ${payload.lotTitle} » (${(payload.finalPrice / 100).toFixed(2)} €)`;
+		}
+		return 'Nouvelle notification';
+	}
+
+	onMounted(() => {
+		const userId = route.query.userId;
+		if (!userId) return;
+
+		source = new EventSource(`/api/stream?userId=${userId}`);
+		source.addEventListener('notification', (e) => {
+			const notification: Notification = JSON.parse(e.data);
+			messages.value.push({ id: notification.id, text: toText(notification) });
+			setTimeout(() => {
+				messages.value = messages.value.filter((message) => message.id !== notification.id);
+			}, 5000);
+		});
+	});
+
+	onUnmounted(() => source?.close());
+</script>
+
+<template>
+	<div class="notifications">
+		<p v-for="message in messages" :key="message.id">{{ message.text }}</p>
+	</div>
+</template>
+
+<style>
+	.notifications {
+		position: fixed;
+		top: 1rem;
+		right: 1rem;
+	}
+
+	.notifications p {
+		background: #222;
+		color: white;
+		padding: 0.5rem 1rem;
+	}
+</style>
