@@ -1,15 +1,18 @@
 import type { Response } from "express";
+import type { Role } from "@prisma/client";
 
-const clients = new Map<Response, number>();
+type Client = { id: number; role: Role };
 
-export function addClient(res: Response, userId: number) {
+const clients = new Map<Response, Client>();
+
+export function addClient(res: Response, user: Client) {
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache",
     Connection: "keep-alive",
   });
   res.write(": connected\n\n");
-  clients.set(res, userId);
+  clients.set(res, user);
   res.on("close", () => clients.delete(res));
 }
 
@@ -23,7 +26,18 @@ export function broadcast(event: string, data: unknown) {
 }
 
 export function sendToUser(userId: number, event: string, data: unknown, id?: number) {
-  for (const [res, clientUserId] of clients) {
-    if (clientUserId === userId) send(res, event, data, id);
+  for (const [res, user] of clients) {
+    if (user.id === userId) send(res, event, data, id);
   }
+}
+
+export function sendToAdmins(event: string, data: unknown) {
+  for (const [res, user] of clients) {
+    if (user.role === "ADMIN") send(res, event, data);
+  }
+}
+
+export function countConnectedUsers() {
+  const ids = new Set([...clients.values()].map((user) => user.id));
+  return ids.size;
 }
