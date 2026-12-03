@@ -14,6 +14,9 @@
 		if (notification.type === 'WON') {
 			return `Vous avez remporté le lot « ${payload.lotTitle} » (${(payload.finalPrice / 100).toFixed(2)} €)`;
 		}
+		if (notification.type === 'OUTBID') {
+			return `Vous avez été surenchéri sur « ${payload.lotTitle} » (nouveau prix : ${(payload.newPrice / 100).toFixed(2)} €)`;
+		}
 		return 'Nouvelle notification';
 	}
 
