@@ -1,6 +1,7 @@
 import { LotStatus, type Lot } from "@prisma/client";
 import { prisma } from "../db";
 import { notify } from "./notification.service";
+import { sendDashboard } from "./dashboard.service";
 
 const timers = new Map<number, NodeJS.Timeout>();
 
@@ -37,6 +38,7 @@ export async function openLot(lot: Lot) {
     data: { status: LotStatus.OPEN, startsAt, endsAt },
   });
   scheduleClose(lot.id, endsAt);
+  await sendDashboard();
   return opened;
 }
 
@@ -64,6 +66,7 @@ export async function closeLot(lotId: number) {
     where: { id: lotId },
     data: { status: LotStatus.CLOSED, winnerId: bestBid?.userId ?? null },
   });
+  await sendDashboard();
 
   if (bestBid) {
     await notify(bestBid.userId, "WON", {
