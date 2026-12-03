@@ -1,5 +1,6 @@
 import { LotStatus, type Lot } from "@prisma/client";
 import { prisma } from "../db";
+import { notify } from "./notification.service";
 
 const timers = new Map<number, NodeJS.Timeout>();
 
@@ -63,6 +64,14 @@ export async function closeLot(lotId: number) {
     where: { id: lotId },
     data: { status: LotStatus.CLOSED, winnerId: bestBid?.userId ?? null },
   });
+
+  if (bestBid) {
+    await notify(bestBid.userId, "WON", {
+      lotId: lot.id,
+      lotTitle: lot.title,
+      finalPrice: bestBid.amount,
+    });
+  }
 }
 
 export async function restoreTimers() {
