@@ -1,5 +1,8 @@
 import { LotStatus } from '@prisma/client';
 import { prisma } from '../db';
+import { scheduleClose } from './lot.service';
+
+const EXTENSION_MS = 30_000;
 
 export async function placeBid(lotId: number, userId: number, amount: number) {
 	if (!Number.isInteger(amount)) return { ok: false as const, reason: 'Montant invalide' };
@@ -18,6 +21,13 @@ export async function placeBid(lotId: number, userId: number, amount: number) {
 	}
 
 	const bid = await prisma.bid.create({ data: { lotId, userId, amount } });
-	const lot = await prisma.lot.findUniqueOrThrow({ where: { id: lotId } });
+	let lot = await prisma.lot.findUniqueOrThrow({ where: { id: lotId } });
+
+	if (lot.endsAt && lot.endsAt.getTime() - Date.now() < EXTENSION_MS) {
+		const endsAt = new Date(lot.endsAt.getTime() + EXTENSION_MS);
+		lot = await prisma.lot.update({ where: { id: lotId }, data: { endsAt } });
+		scheduleClose(lotId, endsAt);
+	}
+
 	return { ok: true as const, bid, lot };
 }
