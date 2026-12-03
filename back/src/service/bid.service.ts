@@ -1,6 +1,7 @@
 import { LotStatus } from '@prisma/client';
 import { prisma } from '../db';
 import { scheduleClose } from './lot.service';
+import { notify } from './notification.service';
 
 const EXTENSION_MS = 30_000;
 
@@ -20,6 +21,10 @@ export async function placeBid(lotId: number, userId: number, amount: number) {
 		return { ok: false as const, reason: "L'offre doit dépasser le prix courant" };
 	}
 
+	const previousBid = await prisma.bid.findFirst({
+		where: { lotId: lotId },
+		orderBy: { amount: 'desc' },
+	});
 	const bid = await prisma.bid.create({ data: { lotId, userId, amount } });
 	let lot = await prisma.lot.findUniqueOrThrow({ where: { id: lotId } });
 
@@ -27,6 +32,14 @@ export async function placeBid(lotId: number, userId: number, amount: number) {
 		const endsAt = new Date(lot.endsAt.getTime() + EXTENSION_MS);
 		lot = await prisma.lot.update({ where: { id: lotId }, data: { endsAt } });
 		scheduleClose(lotId, endsAt);
+	}
+
+	if (previousBid && previousBid.userId !== userId) {
+		await notify(previousBid.userId, 'OUTBID', {
+			lotId,
+			lotTitle: lot.title,
+			newPrice: amount,
+		});
 	}
 
 	return { ok: true as const, bid, lot };
