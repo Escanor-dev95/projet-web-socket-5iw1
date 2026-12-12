@@ -13,7 +13,12 @@ export function addClient(res: Response, user: Client) {
   });
   res.write(": connected\n\n");
   clients.set(res, user);
-  res.on("close", () => clients.delete(res));
+
+  const heartbeat = setInterval(() => res.write(": ping\n\n"), 15_000);
+  res.on("close", () => {
+    clearInterval(heartbeat);
+    clients.delete(res);
+  });
 }
 
 export function send(res: Response, event: string, data: unknown, id?: number) {
