@@ -30,9 +30,9 @@
 
 	const socket = user.value ? io({ transports: ['websocket'] }) : undefined;
 	const connected = ref(false);
-	socket?.emit('room:join', { lotId });
 
 	socket?.on('connect', () => {
+		socket?.emit('room:join', { lotId });
 		connected.value = true;
 		error.value = '';
 	});
