@@ -22,6 +22,8 @@
 	const lot = ref<Lot>();
 	const winner = ref<string | null>(null);
 	const history = ref<string[]>([]);
+	type Participant = { id: number; username: string };
+	const participants = ref<Participant[]>([]);
 	const messages = ref<{ lotId: number; username: string; content: string }[]>([]);
 	const draft = ref('');
 	const chatError = ref('');
@@ -48,11 +50,16 @@
 	});
 	socket?.on('disconnect', () => {
 		joined.value = false;
+		participants.value = [];
 		sending.value = false;
 		error.value = 'Connexion à la salle interrompue';
 	});
 	socket?.on('connect_error', (cause) => {
 		error.value = cause.message;
+	});
+
+	socket?.on('room:presence', (data: { lotId: number; participants: Participant[] }) => {
+		if (data.lotId === lotId) participants.value = data.participants;
 	});
 
 	socket?.on('chat:new', (message) => {
@@ -124,6 +131,12 @@
 		<ul>
 			<li v-for="(line, index) in history" :key="index">{{ line }}</li>
 		</ul>
+		<section v-if="joined">
+			<h2>Participants connectés ({{ participants.length }})</h2>
+			<ul>
+				<li v-for="participant in participants" :key="participant.id">{{ participant.username }}</li>
+			</ul>
+		</section>
 		<section v-if="user">
 			<h2>Discussion</h2>
 			<form @submit.prevent="sendMessage">
