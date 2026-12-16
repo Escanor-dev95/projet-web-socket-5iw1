@@ -1,11 +1,13 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server, type DefaultEventsMap } from 'socket.io';
+import { prisma } from './db';
 import { authenticate, hasSameOrigin, isSessionActive, type SessionIdentity } from './session';
 import { placeBid } from './service/bid.service';
 import { getLot } from './service/lot.service';
 import { sendDashboard } from './service/dashboard.service';
 
-export let io: Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, Partial<SessionIdentity>>;
+type SocketData = Partial<SessionIdentity> & { pendingJoins?: Map<number, ReturnType<typeof getLot>> };
+export let io: Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 
 function validLotId(value: unknown): value is number {
 	return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
@@ -29,17 +31,21 @@ export function initSocket(server: HttpServer) {
 		}
 	});
 
-	function sendPresence(room: string) {
-		if (!room.startsWith('lot:')) return;
+	function roomParticipants(room: string) {
 		// Un même utilisateur peut avoir plusieurs onglets dans la salle.
-		const participants = new Map<number, { id: number; username: string }>();
+		const participants = new Map<number, SessionIdentity['user']>();
 		for (const socketId of io.sockets.adapter.rooms.get(room) ?? []) {
 			const user = io.sockets.sockets.get(socketId)?.data.user;
-			if (user) participants.set(user.id, { id: user.id, username: user.username });
+			if (user) participants.set(user.id, user);
 		}
+		return participants;
+	}
+
+	function sendPresence(room: string) {
+		if (!room.startsWith('lot:')) return;
 		io.to(room).emit('room:presence', {
 			lotId: Number(room.slice(4)),
-			participants: [...participants.values()],
+			participants: [...roomParticipants(room).values()],
 		});
 	}
 
@@ -59,6 +65,7 @@ export function initSocket(server: HttpServer) {
 
 		// Une sortie pendant la lecture en base annule l'entrée en cours.
 		const pendingJoins = new Map<number, ReturnType<typeof getLot>>();
+		socket.data.pendingJoins = pendingJoins;
 
 		socket.on('room:join', async (data, ack) => {
 			if (ack !== undefined && typeof ack !== 'function') return;
@@ -71,9 +78,13 @@ export function initSocket(server: HttpServer) {
 			const request = pendingJoins.get(lotId) ?? getLot(lotId);
 			pendingJoins.set(lotId, request);
 			try {
-				const lot = await request;
+				const [lot, exclusion] = await Promise.all([
+					request,
+					prisma.exclusion.findUnique({ where: { lotId_userId: { lotId, userId: user.id } } }),
+				]);
 				if (!socket.connected || !isSessionActive(session)) return socket.disconnect(true);
 				if (!lot) return ack?.({ ok: false, reason: 'Lot introuvable' });
+				if (exclusion) return ack?.({ ok: false, reason: 'Vous avez été exclu de cette salle.' });
 				if (pendingJoins.get(lotId) !== request && !socket.rooms.has(room)) {
 					return ack?.({ ok: false, reason: 'Entrée annulée' });
 				}
@@ -94,6 +105,35 @@ export function initSocket(server: HttpServer) {
 			pendingJoins.delete(lotId);
 			socket.leave(`lot:${lotId}`);
 			ack?.({ ok: true });
+		});
+
+		socket.on('room:exclude', async (data, ack) => {
+			if (ack !== undefined && typeof ack !== 'function') return;
+			if (!isSessionActive(session)) return socket.disconnect(true);
+			if (user.role !== 'ADMIN') return ack?.({ ok: false, reason: 'Accès réservé aux administrateurs' });
+			const { lotId, userId } = data ?? {};
+			if (!validLotId(lotId) || !Number.isInteger(userId) || userId <= 0) {
+				return ack?.({ ok: false, reason: 'Identifiants invalides' });
+			}
+			const room = `lot:${lotId}`;
+			if (!socket.rooms.has(room) || roomParticipants(room).get(userId)?.role !== 'USER') {
+				return ack?.({ ok: false, reason: 'Participant indisponible ou non autorisé' });
+			}
+			try {
+				await prisma.exclusion.create({ data: { lotId, userId, excludedById: user.id } });
+				for (const target of io.sockets.sockets.values()) {
+					if (target.data.user?.id !== userId) continue;
+					// Annuler aussi les entrées lancées avant l'enregistrement de l'exclusion.
+					const pending = target.data.pendingJoins?.delete(lotId);
+					if (!pending && !target.rooms.has(room)) continue;
+					target.leave(room);
+					target.emit('room:excluded', { lotId });
+				}
+				ack?.({ ok: true });
+			} catch (error) {
+				console.error('Exclusion impossible', error);
+				ack?.({ ok: false, reason: 'Exclusion impossible' });
+			}
 		});
 
 		socket.on('chat:send', (data, ack) => {
