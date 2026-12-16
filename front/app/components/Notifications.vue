@@ -5,7 +5,7 @@
 		payload: any;
 	};
 
-	const route = useRoute();
+	const user = useAuthUser();
 	const messages = ref<{ id: number; text: string }[]>([]);
 	let source: EventSource | undefined;
 
@@ -21,10 +21,10 @@
 	}
 
 	onMounted(() => {
-		const userId = route.query.userId;
-		if (!userId) return;
-
-		source = new EventSource(`/api/stream?userId=${userId}`);
+		source = new EventSource('/api/stream');
+		source.addEventListener('error', () => {
+			if (source?.readyState === EventSource.CLOSED) user.value = null;
+		});
 		source.addEventListener('notification', (e) => {
 			const notification: Notification = JSON.parse(e.data);
 			messages.value.push({ id: notification.id, text: toText(notification) });

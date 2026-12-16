@@ -7,28 +7,26 @@ type News = {
   author: { username: string };
 };
 
-const userId = String(useRoute().query.userId ?? "");
-const headers = { "x-user-id": userId };
+const user = useAuthUser();
 
 const newsList = ref<News[]>([]);
 const title = ref("");
 const content = ref("");
 const error = ref("");
 
-newsList.value = await $fetch<News[]>("/api/news", { headers });
+if (user.value) newsList.value = await $fetch<News[]>("/api/news");
 
-const source = new EventSource(`/api/stream?userId=${userId}`);
-source.addEventListener("news", (e) => {
+const source = user.value ? new EventSource("/api/stream") : undefined;
+source?.addEventListener("news", (e) => {
   newsList.value.unshift(JSON.parse(e.data));
 });
-onUnmounted(() => source.close());
+onUnmounted(() => source?.close());
 
 async function publish() {
   error.value = "";
   try {
     await $fetch("/api/news", {
       method: "POST",
-      headers,
       body: { title: title.value, content: content.value },
     });
     title.value = "";
@@ -42,16 +40,20 @@ async function publish() {
 <template>
   <h1>Actualités</h1>
 
-  <form @submit.prevent="publish">
+  <p v-if="!user"><NuxtLink to="/login">Se connecter</NuxtLink> pour consulter les actualités.</p>
+
+  <form v-if="user?.role === 'ADMIN'" @submit.prevent="publish">
     <input v-model="title" placeholder="Titre" required />
     <textarea v-model="content" placeholder="Contenu" required />
     <button>Publier</button>
     <p v-if="error">{{ error }}</p>
   </form>
 
-  <article v-for="news in newsList" :key="news.id">
-    <h2>{{ news.title }}</h2>
-    <p>{{ news.content }}</p>
-    <small>{{ news.author.username }}, {{ new Date(news.createdAt).toLocaleString() }}</small>
-  </article>
+  <template v-if="user">
+    <article v-for="news in newsList" :key="news.id">
+      <h2>{{ news.title }}</h2>
+      <p>{{ news.content }}</p>
+      <small>{{ news.author.username }}, {{ new Date(news.createdAt).toLocaleString() }}</small>
+    </article>
+  </template>
 </template>

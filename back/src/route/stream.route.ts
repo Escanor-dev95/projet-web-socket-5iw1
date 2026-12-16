@@ -1,6 +1,6 @@
 import { Router } from "express";
 import * as streamController from "../controller/stream.controller";
-import { requireAuth } from "../middleware/fakeAuth";
+import { requireAuth } from "../middleware/auth";
 
 export const streamRouter = Router();
 

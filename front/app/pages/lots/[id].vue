@@ -17,7 +17,7 @@
 
 	const route = useRoute();
 	const lotId = Number(route.params.id);
-	const userId = String(route.query.userId ?? '');
+	const user = useAuthUser();
 
 	const lot = ref<Lot>();
 	const winner = ref<string | null>(null);
@@ -28,17 +28,30 @@
 
 	lot.value = await $fetch<Lot>(`/api/lots/${lotId}`);
 
-	const socket = io({ auth: { userId } });
-	socket.emit('room:join', { lotId });
+	const socket = user.value ? io({ transports: ['websocket'] }) : undefined;
+	const connected = ref(false);
+	socket?.emit('room:join', { lotId });
 
-	socket.on('bid:new', (bid) => {
+	socket?.on('connect', () => {
+		connected.value = true;
+		error.value = '';
+	});
+	socket?.on('disconnect', () => {
+		connected.value = false;
+		error.value = 'Connexion à la salle interrompue';
+	});
+	socket?.on('connect_error', (cause) => {
+		error.value = cause.message;
+	});
+
+	socket?.on('bid:new', (bid) => {
 		if (!lot.value) return;
 		lot.value.currentPrice = bid.amount;
 		lot.value.endsAt = bid.endsAt;
 		history.value.unshift(`${bid.username} a enchéri ${formatPrice(bid.amount)}`);
 	});
 
-	socket.on('lot:closed', (data) => {
+	socket?.on('lot:closed', (data) => {
 		if (!lot.value) return;
 		lot.value.status = 'CLOSED';
 		lot.value.currentPrice = data.finalPrice;
@@ -50,8 +63,8 @@
 
 	onUnmounted(() => {
 		clearInterval(timer);
-		socket.emit('room:leave', { lotId });
-		socket.disconnect();
+		if (socket?.connected) socket.emit('room:leave', { lotId });
+		socket?.disconnect();
 	});
 
 	function formatPrice(cents: number) {
@@ -59,6 +72,7 @@
 	}
 
 	function placeBid() {
+		if (!socket?.connected) return;
 		error.value = '';
 		const cents = Math.round((amount.value ?? 0) * 100);
 		socket.emit('bid:place', { lotId, amount: cents }, (res: { ok: boolean; reason?: string }) => {
@@ -75,9 +89,10 @@
 		<p v-if="lot.status === 'OPEN' && lot.endsAt">Temps restant : {{ timeLeft(lot.endsAt, now) }}</p>
 		<p v-if="lot.status === 'CLOSED' && winner">Gagnant : {{ winner }}</p>
 
-		<form v-if="lot.status === 'OPEN'" @submit.prevent="placeBid">
+		<p v-if="lot.status === 'OPEN' && !user"><NuxtLink to="/login">Se connecter</NuxtLink> pour enchérir.</p>
+		<form v-if="lot.status === 'OPEN' && user" @submit.prevent="placeBid">
 			<input v-model="amount" type="number" min="0.01" step="0.01" placeholder="Votre offre (€)" required />
-			<button>Enchérir</button>
+			<button :disabled="!connected">Enchérir</button>
 		</form>
 		<p v-if="error">{{ error }}</p>
 
