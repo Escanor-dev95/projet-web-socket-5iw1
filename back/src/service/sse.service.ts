@@ -14,7 +14,9 @@ export function addClient(res: Response, user: Client) {
   res.write(": connected\n\n");
   clients.set(res, user);
 
-  const heartbeat = setInterval(() => res.write(": ping\n\n"), 15_000);
+  const heartbeat = setInterval(() => {
+    if (!res.writableEnded) res.write(": ping\n\n");
+  }, 15_000);
   res.on("close", () => {
     clearInterval(heartbeat);
     clients.delete(res);
@@ -22,6 +24,7 @@ export function addClient(res: Response, user: Client) {
 }
 
 export function send(res: Response, event: string, data: unknown, id?: number) {
+  if (res.writableEnded || res.destroyed) return;
   const idLine = id !== undefined ? `id: ${id}\n` : "";
   res.write(`${idLine}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }

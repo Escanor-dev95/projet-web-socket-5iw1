@@ -1,6 +1,6 @@
 import { Router } from "express";
 import * as newsController from "../controller/news.controller";
-import { requireAdmin, requireAuth } from "../middleware/fakeAuth";
+import { requireAdmin, requireAuth } from "../middleware/auth";
 
 export const newsRouter = Router();
 

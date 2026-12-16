@@ -1,6 +1,6 @@
 import { Router } from "express";
 import * as lotController from "../controller/lot.controller";
-import { requireAdmin, requireAuth } from "../middleware/fakeAuth";
+import { requireAdmin, requireAuth } from "../middleware/auth";
 
 export const lotRouter = Router();
 

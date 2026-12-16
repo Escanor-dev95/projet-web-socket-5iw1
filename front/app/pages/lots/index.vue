@@ -13,7 +13,6 @@
 		CLOSED: 'Terminée',
 	};
 
-	const route = useRoute();
 	const lots = ref<Lot[]>([]);
 	const now = ref(Date.now());
 
@@ -34,7 +33,7 @@
 
 	<article v-for="lot in lots" :key="lot.id">
 		<h2>
-			<NuxtLink :to="{ path: `/lots/${lot.id}`, query: route.query }">{{ lot.title }}</NuxtLink>
+			<NuxtLink :to="`/lots/${lot.id}`">{{ lot.title }}</NuxtLink>
 		</h2>
 		<p>{{ statusLabels[lot.status] }} · {{ formatPrice(lot.currentPrice) }}</p>
 		<p v-if="lot.status === 'OPEN' && lot.endsAt">Temps restant : {{ timeLeft(lot.endsAt, now) }}</p>

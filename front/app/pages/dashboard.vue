@@ -4,20 +4,23 @@ type Dashboard = {
   lots: { id: number; title: string; currentPrice: number; endsAt: string; bidders: number }[];
 };
 
-const userId = String(useRoute().query.userId ?? "");
+const user = useAuthUser();
 const dashboard = ref<Dashboard | null>(null);
 
-const source = new EventSource(`/api/stream?userId=${userId}`);
-source.addEventListener("dashboard", (e) => {
+const source = user.value?.role === "ADMIN" ? new EventSource("/api/stream") : undefined;
+source?.addEventListener("dashboard", (e) => {
   dashboard.value = JSON.parse(e.data);
 });
-onUnmounted(() => source.close());
+onUnmounted(() => source?.close());
 </script>
 
 <template>
   <h1>Tableau de bord</h1>
 
-  <template v-if="dashboard">
+  <p v-if="!user"><NuxtLink to="/login">Se connecter</NuxtLink> pour accéder au tableau de bord.</p>
+  <p v-else-if="user.role !== 'ADMIN'">Réservé à l’admin.</p>
+
+  <template v-else-if="dashboard">
     <p>Utilisateurs connectés : {{ dashboard.connectedUsers }}</p>
 
     <table>
