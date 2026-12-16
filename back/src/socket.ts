@@ -29,6 +29,23 @@ export function initSocket(server: HttpServer) {
 		}
 	});
 
+	function sendPresence(room: string) {
+		if (!room.startsWith('lot:')) return;
+		// Un même utilisateur peut avoir plusieurs onglets dans la salle.
+		const participants = new Map<number, { id: number; username: string }>();
+		for (const socketId of io.sockets.adapter.rooms.get(room) ?? []) {
+			const user = io.sockets.sockets.get(socketId)?.data.user;
+			if (user) participants.set(user.id, { id: user.id, username: user.username });
+		}
+		io.to(room).emit('room:presence', {
+			lotId: Number(room.slice(4)),
+			participants: [...participants.values()],
+		});
+	}
+
+	io.sockets.adapter.on('join-room', sendPresence);
+	io.sockets.adapter.on('leave-room', sendPresence);
+
 	io.on('connection', (socket) => {
 		const { session, user } = socket.data;
 		if (!session || !user || !isSessionActive(session)) {
