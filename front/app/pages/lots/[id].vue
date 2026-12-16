@@ -22,7 +22,7 @@
 	const lot = ref<Lot>();
 	const winner = ref<string | null>(null);
 	const history = ref<string[]>([]);
-	type Participant = { id: number; username: string };
+	type Participant = { id: number; username: string; role: 'USER' | 'ADMIN' };
 	const participants = ref<Participant[]>([]);
 	const messages = ref<{ lotId: number; username: string; content: string }[]>([]);
 	const draft = ref('');
@@ -40,10 +40,12 @@
 
 	const socket = user.value && lot.value ? io({ transports: ['websocket'] }) : undefined;
 	const joined = ref(false);
+	const excluded = ref(false);
 
 	socket?.on('connect', () => {
 		error.value = '';
 		socket.emit('room:join', { lotId }, (res: { ok: boolean; reason?: string }) => {
+			if (excluded.value) return;
 			joined.value = res.ok;
 			if (!res.ok) error.value = res.reason ?? 'Accès à la salle refusé';
 		});
@@ -61,6 +63,22 @@
 	socket?.on('room:presence', (data: { lotId: number; participants: Participant[] }) => {
 		if (data.lotId === lotId) participants.value = data.participants;
 	});
+
+	socket?.on('room:excluded', (data: { lotId: number }) => {
+		if (data.lotId !== lotId) return;
+		excluded.value = true;
+		joined.value = false;
+		participants.value = [];
+	});
+
+	function exclude(participant: Participant) {
+		if (!socket?.connected || !joined.value || user.value?.role !== 'ADMIN') return;
+		if (!window.confirm(`Exclure ${participant.username} de cette salle ?`)) return;
+		error.value = '';
+		socket.emit('room:exclude', { lotId, userId: participant.id }, (res: { ok: boolean; reason?: string }) => {
+			if (!res.ok) error.value = res.reason ?? 'Exclusion impossible';
+		});
+	}
 
 	socket?.on('chat:new', (message) => {
 		if (message.lotId === lotId) messages.value.unshift(message);
@@ -134,7 +152,12 @@
 		<section v-if="joined">
 			<h2>Participants connectés ({{ participants.length }})</h2>
 			<ul>
-				<li v-for="participant in participants" :key="participant.id">{{ participant.username }}</li>
+				<li v-for="participant in participants" :key="participant.id">
+					{{ participant.username }}
+					<button v-if="user?.role === 'ADMIN' && participant.role === 'USER'" @click="exclude(participant)">
+						Exclure
+					</button>
+				</li>
 			</ul>
 		</section>
 		<section v-if="user">
@@ -152,5 +175,6 @@
 			</ul>
 		</section>
 	</template>
-	<p v-if="error" role="alert">{{ error }}</p>
+	<p v-if="excluded" role="alert">Vous avez été exclu de cette salle.</p>
+	<p v-else-if="error" role="alert">{{ error }}</p>
 </template>
