@@ -79,6 +79,21 @@ export function initSocket(server: HttpServer) {
 			ack?.({ ok: true });
 		});
 
+		socket.on('chat:send', (data, ack) => {
+			if (ack !== undefined && typeof ack !== 'function') return;
+			if (!isSessionActive(session)) return socket.disconnect(true);
+			const lotId = data?.lotId;
+			if (!validLotId(lotId) || !socket.rooms.has(`lot:${lotId}`)) {
+				return ack?.({ ok: false, reason: 'Vous devez rejoindre la salle du lot' });
+			}
+			const content = typeof data.content === 'string' ? data.content.trim() : '';
+			if (!content || content.length > 500) {
+				return ack?.({ ok: false, reason: 'Le message doit contenir entre 1 et 500 caractères' });
+			}
+			io.to(`lot:${lotId}`).emit('chat:new', { lotId, username: user.username, content });
+			ack?.({ ok: true });
+		});
+
 		socket.on('bid:place', async (data, ack) => {
 			if (ack !== undefined && typeof ack !== 'function') return;
 			const lotId = data?.lotId;
