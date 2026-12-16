@@ -1,4 +1,6 @@
 <script setup lang="ts">
+	definePageMeta({ middleware: 'admin' });
+
 	type Lot = {
 		id: number;
 		title: string;

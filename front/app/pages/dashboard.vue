@@ -1,4 +1,6 @@
 <script setup lang="ts">
+definePageMeta({ middleware: "admin" });
+
 type Dashboard = {
   connectedUsers: number;
   lots: { id: number; title: string; currentPrice: number; endsAt: string; bidders: number }[];
@@ -23,23 +25,25 @@ onUnmounted(() => source?.close());
   <template v-else-if="dashboard">
     <p>Utilisateurs connectés : {{ dashboard.connectedUsers }}</p>
 
-    <table>
-      <thead>
-        <tr>
-          <th>Vente en cours</th>
-          <th>Prix courant</th>
-          <th>Enchérisseurs dans la salle</th>
-          <th>Fin</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="lot in dashboard.lots" :key="lot.id">
-          <td>{{ lot.title }}</td>
-          <td>{{ (lot.currentPrice / 100).toFixed(2) }} €</td>
-          <td>{{ lot.bidders }}</td>
-          <td>{{ new Date(lot.endsAt).toLocaleTimeString() }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Vente en cours</th>
+            <th>Prix courant</th>
+            <th>Enchérisseurs dans la salle</th>
+            <th>Fin</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="lot in dashboard.lots" :key="lot.id">
+            <td>{{ lot.title }}</td>
+            <td>{{ (lot.currentPrice / 100).toFixed(2) }} €</td>
+            <td>{{ lot.bidders }}</td>
+            <td>{{ new Date(lot.endsAt).toLocaleTimeString() }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </template>
 </template>

@@ -23,22 +23,9 @@
 			}
 			user.value = response._data;
 			password.value = '';
+			await navigateTo('/lots', { replace: true });
 		} catch {
 			error.value = 'Connexion indisponible';
-		} finally {
-			pending.value = false;
-		}
-	}
-
-	async function logout() {
-		if (pending.value) return;
-		pending.value = true;
-		error.value = '';
-		try {
-			await $fetch('/api/auth/logout', { method: 'POST' });
-			user.value = null;
-		} catch {
-			error.value = 'Déconnexion indisponible';
 		} finally {
 			pending.value = false;
 		}
@@ -47,12 +34,7 @@
 
 <template>
 	<h1>Connexion</h1>
-	<template v-if="user">
-		<p>Connecté en tant que {{ user.username }}</p>
-		<p><NuxtLink to="/lots">Voir les ventes</NuxtLink></p>
-		<button type="button" :disabled="pending" @click="logout">Se déconnecter</button>
-	</template>
-	<form v-else @submit.prevent="login">
+	<form @submit.prevent="login">
 		<p>
 			<label for="username">Pseudo</label>
 			<input id="username" v-model="username" autocomplete="username" required />
