@@ -22,6 +22,10 @@
 	const lot = ref<Lot>();
 	const winner = ref<string | null>(null);
 	const history = ref<string[]>([]);
+	const messages = ref<{ lotId: number; username: string; content: string }[]>([]);
+	const draft = ref('');
+	const chatError = ref('');
+	const sending = ref(false);
 	const amount = ref<number>();
 	const error = ref('');
 	const now = ref(Date.now());
@@ -44,11 +48,27 @@
 	});
 	socket?.on('disconnect', () => {
 		joined.value = false;
+		sending.value = false;
 		error.value = 'Connexion à la salle interrompue';
 	});
 	socket?.on('connect_error', (cause) => {
 		error.value = cause.message;
 	});
+
+	socket?.on('chat:new', (message) => {
+		if (message.lotId === lotId) messages.value.unshift(message);
+	});
+
+	function sendMessage() {
+		if (!socket?.connected || !joined.value || sending.value || !draft.value.trim()) return;
+		sending.value = true;
+		chatError.value = '';
+		socket.emit('chat:send', { lotId, content: draft.value }, (res: { ok: boolean; reason?: string }) => {
+			sending.value = false;
+			if (res.ok) draft.value = '';
+			else chatError.value = res.reason ?? 'Envoi impossible';
+		});
+	}
 
 	socket?.on('bid:new', (bid) => {
 		if (!lot.value) return;
@@ -104,6 +124,20 @@
 		<ul>
 			<li v-for="(line, index) in history" :key="index">{{ line }}</li>
 		</ul>
+		<section v-if="user">
+			<h2>Discussion</h2>
+			<form @submit.prevent="sendMessage">
+				<input v-model="draft" aria-label="Message" placeholder="Votre message"
+					maxlength="500" required :disabled="!joined" :readonly="sending" />
+				<button :disabled="!joined || sending || !draft.trim()">Envoyer</button>
+				<p v-if="chatError" role="alert">{{ chatError }}</p>
+			</form>
+			<ul aria-live="polite">
+				<li v-for="(message, index) in messages" :key="index">
+					<strong>{{ message.username }}</strong> {{ message.content }}
+				</li>
+			</ul>
+		</section>
 	</template>
 	<p v-if="error" role="alert">{{ error }}</p>
 </template>
