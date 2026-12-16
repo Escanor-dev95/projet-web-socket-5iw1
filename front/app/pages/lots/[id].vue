@@ -26,18 +26,24 @@
 	const error = ref('');
 	const now = ref(Date.now());
 
-	lot.value = await $fetch<Lot>(`/api/lots/${lotId}`);
+	try {
+		lot.value = await $fetch<Lot>(`/api/lots/${lotId}`);
+	} catch {
+		error.value = 'Lot introuvable ou indisponible';
+	}
 
-	const socket = user.value ? io({ transports: ['websocket'] }) : undefined;
-	const connected = ref(false);
-	socket?.emit('room:join', { lotId });
+	const socket = user.value && lot.value ? io({ transports: ['websocket'] }) : undefined;
+	const joined = ref(false);
 
 	socket?.on('connect', () => {
-		connected.value = true;
 		error.value = '';
+		socket.emit('room:join', { lotId }, (res: { ok: boolean; reason?: string }) => {
+			joined.value = res.ok;
+			if (!res.ok) error.value = res.reason ?? 'Accès à la salle refusé';
+		});
 	});
 	socket?.on('disconnect', () => {
-		connected.value = false;
+		joined.value = false;
 		error.value = 'Connexion à la salle interrompue';
 	});
 	socket?.on('connect_error', (cause) => {
@@ -72,7 +78,7 @@
 	}
 
 	function placeBid() {
-		if (!socket?.connected) return;
+		if (!socket?.connected || !joined.value) return;
 		error.value = '';
 		const cents = Math.round((amount.value ?? 0) * 100);
 		socket.emit('bid:place', { lotId, amount: cents }, (res: { ok: boolean; reason?: string }) => {
@@ -92,12 +98,12 @@
 		<p v-if="lot.status === 'OPEN' && !user"><NuxtLink to="/login">Se connecter</NuxtLink> pour enchérir.</p>
 		<form v-if="lot.status === 'OPEN' && user" @submit.prevent="placeBid">
 			<input v-model="amount" type="number" min="0.01" step="0.01" placeholder="Votre offre (€)" required />
-			<button :disabled="!connected">Enchérir</button>
+			<button :disabled="!joined">Enchérir</button>
 		</form>
-		<p v-if="error">{{ error }}</p>
 
 		<ul>
 			<li v-for="(line, index) in history" :key="index">{{ line }}</li>
 		</ul>
 	</template>
+	<p v-if="error" role="alert">{{ error }}</p>
 </template>

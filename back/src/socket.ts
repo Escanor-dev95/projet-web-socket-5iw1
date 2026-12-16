@@ -2,9 +2,14 @@ import type { Server as HttpServer } from 'node:http';
 import { Server, type DefaultEventsMap } from 'socket.io';
 import { authenticate, hasSameOrigin, isSessionActive, type SessionIdentity } from './session';
 import { placeBid } from './service/bid.service';
+import { getLot } from './service/lot.service';
 import { sendDashboard } from './service/dashboard.service';
 
 export let io: Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, Partial<SessionIdentity>>;
+
+function validLotId(value: unknown): value is number {
+	return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
+}
 
 export function initSocket(server: HttpServer) {
 	io = new Server(server, {
@@ -35,17 +40,53 @@ export function initSocket(server: HttpServer) {
 		session.connections.add(closeSocket);
 		socket.once('disconnect', () => session.connections.delete(closeSocket));
 
-		socket.on('room:join', ({ lotId }, ack) => {
-			socket.join(`lot:${lotId}`);
+		// Une sortie pendant la lecture en base annule l'entrée en cours.
+		const pendingJoins = new Map<number, ReturnType<typeof getLot>>();
+
+		socket.on('room:join', async (data, ack) => {
+			if (ack !== undefined && typeof ack !== 'function') return;
+			const lotId = data?.lotId;
+			if (!validLotId(lotId)) return ack?.({ ok: false, reason: 'Identifiant de lot invalide' });
+			if (!isSessionActive(session)) return socket.disconnect(true);
+
+			const room = `lot:${lotId}`;
+			if (socket.rooms.has(room)) return ack?.({ ok: true });
+			const request = pendingJoins.get(lotId) ?? getLot(lotId);
+			pendingJoins.set(lotId, request);
+			try {
+				const lot = await request;
+				if (!socket.connected || !isSessionActive(session)) return socket.disconnect(true);
+				if (!lot) return ack?.({ ok: false, reason: 'Lot introuvable' });
+				if (pendingJoins.get(lotId) !== request && !socket.rooms.has(room)) {
+					return ack?.({ ok: false, reason: 'Entrée annulée' });
+				}
+				socket.join(room);
+				ack?.({ ok: true });
+			} catch (error) {
+				console.error('Entrée dans la salle impossible', error);
+				ack?.({ ok: false, reason: 'Salle indisponible' });
+			} finally {
+				if (pendingJoins.get(lotId) === request) pendingJoins.delete(lotId);
+			}
+		});
+
+		socket.on('room:leave', (data, ack) => {
+			if (ack !== undefined && typeof ack !== 'function') return;
+			const lotId = data?.lotId;
+			if (!validLotId(lotId)) return ack?.({ ok: false, reason: 'Identifiant de lot invalide' });
+			pendingJoins.delete(lotId);
+			socket.leave(`lot:${lotId}`);
 			ack?.({ ok: true });
 		});
 
-		socket.on('room:leave', ({ lotId }) => {
-			socket.leave(`lot:${lotId}`);
-		});
-
-		socket.on('bid:place', async ({ lotId, amount }, ack) => {
-			const result = await placeBid(Number(lotId), user.id, Number(amount));
+		socket.on('bid:place', async (data, ack) => {
+			if (ack !== undefined && typeof ack !== 'function') return;
+			const lotId = data?.lotId;
+			if (!isSessionActive(session)) return socket.disconnect(true);
+			if (!validLotId(lotId) || !socket.rooms.has(`lot:${lotId}`)) {
+				return ack?.({ ok: false, reason: 'Vous devez rejoindre la salle du lot' });
+			}
+			const result = await placeBid(lotId, user.id, Number(data.amount));
 			if (!result.ok) {
 				ack?.({ ok: false, reason: result.reason });
 				return;
