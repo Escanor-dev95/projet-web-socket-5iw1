@@ -38,7 +38,7 @@
 </script>
 
 <template>
-	<div class="notifications">
+	<div class="notifications" aria-live="polite">
 		<p v-for="message in messages" :key="message.id">{{ message.text }}</p>
 	</div>
 </template>
@@ -46,8 +46,11 @@
 <style>
 	.notifications {
 		position: fixed;
-		top: 1rem;
+		bottom: 1rem;
 		right: 1rem;
+		max-width: min(24rem, 100% - 2rem);
+		overflow-wrap: anywhere;
+		pointer-events: none;
 	}
 
 	.notifications p {
