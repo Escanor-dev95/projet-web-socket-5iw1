@@ -6,7 +6,10 @@ import { placeBid } from './service/bid.service';
 import { getLot } from './service/lot.service';
 import { sendDashboard } from './service/dashboard.service';
 
-type SocketData = Partial<SessionIdentity> & { pendingJoins?: Map<number, ReturnType<typeof getLot>> };
+type SocketData = Partial<SessionIdentity> & {
+	pendingJoins?: Map<number, ReturnType<typeof getLot>>;
+	typing?: Map<string, NodeJS.Timeout>;
+};
 export let io: Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 
 function validLotId(value: unknown): value is number {
@@ -31,11 +34,13 @@ export function initSocket(server: HttpServer) {
 		}
 	});
 
-	function roomParticipants(room: string) {
+	function roomParticipants(room: string, typingOnly = false) {
 		// Un même utilisateur peut avoir plusieurs onglets dans la salle.
 		const participants = new Map<number, SessionIdentity['user']>();
 		for (const socketId of io.sockets.adapter.rooms.get(room) ?? []) {
-			const user = io.sockets.sockets.get(socketId)?.data.user;
+			const data = io.sockets.sockets.get(socketId)?.data;
+			if (typingOnly && !data?.typing?.has(room)) continue;
+			const user = data?.user;
 			if (user) participants.set(user.id, user);
 		}
 		return participants;
@@ -49,8 +54,22 @@ export function initSocket(server: HttpServer) {
 		});
 	}
 
+	function sendTyping(room: string) {
+		io.to(room).emit('chat:typing', {
+			lotId: Number(room.slice(4)),
+			usernames: [...roomParticipants(room, true).values()].map(user => user.username),
+		});
+	}
+
+	function stopTyping(room: string, socketId: string) {
+		const typing = io.sockets.sockets.get(socketId)?.data.typing;
+		clearTimeout(typing?.get(room));
+		if (typing?.delete(room)) sendTyping(room);
+	}
+
 	io.sockets.adapter.on('join-room', sendPresence);
 	io.sockets.adapter.on('leave-room', sendPresence);
+	io.sockets.adapter.on('leave-room', stopTyping);
 
 	io.on('connection', (socket) => {
 		const { session, user } = socket.data;
@@ -89,6 +108,7 @@ export function initSocket(server: HttpServer) {
 					return ack?.({ ok: false, reason: 'Entrée annulée' });
 				}
 				socket.join(room);
+				sendTyping(room);
 				ack?.({ ok: true });
 			} catch (error) {
 				console.error('Entrée dans la salle impossible', error);
@@ -136,6 +156,21 @@ export function initSocket(server: HttpServer) {
 			}
 		});
 
+		const typing = new Map<string, NodeJS.Timeout>();
+		socket.data.typing = typing;
+		socket.on('chat:typing', (data) => {
+			if (!isSessionActive(session)) return socket.disconnect(true);
+			if (!validLotId(data?.lotId) || typeof data.active !== 'boolean') return;
+			const room = `lot:${data.lotId}`;
+			if (!socket.rooms.has(room)) return;
+			if (!data.active) return stopTyping(room, socket.id);
+
+			const previous = typing.get(room);
+			clearTimeout(previous);
+			typing.set(room, setTimeout(() => stopTyping(room, socket.id), 2000));
+			if (!previous) sendTyping(room);
+		});
+
 		socket.on('chat:send', (data, ack) => {
 			if (ack !== undefined && typeof ack !== 'function') return;
 			if (!isSessionActive(session)) return socket.disconnect(true);
@@ -147,6 +182,7 @@ export function initSocket(server: HttpServer) {
 			if (!content || content.length > 500) {
 				return ack?.({ ok: false, reason: 'Le message doit contenir entre 1 et 500 caractères' });
 			}
+			stopTyping(`lot:${lotId}`, socket.id);
 			io.to(`lot:${lotId}`).emit('chat:new', { lotId, username: user.username, content });
 			ack?.({ ok: true });
 		});
