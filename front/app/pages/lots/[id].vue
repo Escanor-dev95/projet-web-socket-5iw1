@@ -26,6 +26,7 @@
 	const participants = ref<Participant[]>([]);
 	const messages = ref<{ lotId: number; username: string; content: string }[]>([]);
 	const draft = ref('');
+	const typing = ref<string[]>([]);
 	const chatError = ref('');
 	const sending = ref(false);
 	const amount = ref<number>();
@@ -51,6 +52,7 @@
 		});
 	});
 	socket?.on('disconnect', () => {
+		typing.value = [];
 		joined.value = false;
 		participants.value = [];
 		sending.value = false;
@@ -67,6 +69,7 @@
 	socket?.on('room:excluded', (data: { lotId: number }) => {
 		if (data.lotId !== lotId) return;
 		excluded.value = true;
+		typing.value = [];
 		joined.value = false;
 		participants.value = [];
 	});
@@ -78,6 +81,14 @@
 		socket.emit('room:exclude', { lotId, userId: participant.id }, (res: { ok: boolean; reason?: string }) => {
 			if (!res.ok) error.value = res.reason ?? 'Exclusion impossible';
 		});
+	}
+
+	socket?.on('chat:typing', (data: { lotId: number; usernames: string[] }) => {
+		if (data.lotId === lotId) typing.value = data.usernames.filter(name => name !== user.value?.username);
+	});
+
+	function setTyping(active: boolean) {
+		if (socket?.connected && joined.value) socket.emit('chat:typing', { lotId, active });
 	}
 
 	socket?.on('chat:new', (message) => {
@@ -164,9 +175,13 @@
 			<h2>Discussion</h2>
 			<form @submit.prevent="sendMessage">
 				<input v-model="draft" aria-label="Message" placeholder="Votre message"
+					@input="setTyping(!!draft.trim())" @blur="setTyping(false)"
 					maxlength="500" required :disabled="!joined" :readonly="sending" />
 				<button :disabled="!joined || sending || !draft.trim()">Envoyer</button>
 				<p v-if="chatError" role="alert">{{ chatError }}</p>
+				<p v-if="typing.length" role="status">
+					{{ typing.join(', ') }} {{ typing.length === 1 ? 'est' : 'sont' }} en train d’écrire…
+				</p>
 			</form>
 			<ul aria-live="polite">
 				<li v-for="(message, index) in messages" :key="index">
