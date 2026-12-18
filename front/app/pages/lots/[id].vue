@@ -24,7 +24,11 @@
 	const history = ref<string[]>([]);
 	type Participant = { id: number; username: string; role: 'USER' | 'ADMIN' };
 	const participants = ref<Participant[]>([]);
-	const messages = ref<{ lotId: number; username: string; content: string }[]>([]);
+	const recipients = computed(() => participants.value.filter(p => p.id !== user.value?.id));
+	const recipientId = ref<number | null>(null);
+	const recipient = computed(() => recipients.value.find(p => p.id === recipientId.value));
+	const unavailable = computed(() => recipientId.value !== null && !recipient.value);
+	const messages = ref<{ label: string; content: string }[]>([]);
 	const draft = ref('');
 	const typing = ref<string[]>([]);
 	const chatError = ref('');
@@ -92,17 +96,27 @@
 	}
 
 	socket?.on('chat:new', (message) => {
-		if (message.lotId === lotId) messages.value.unshift(message);
+		if (message.lotId === lotId) messages.value.unshift({ label: message.username, content: message.content });
+	});
+
+	socket?.on('chat:private', (message) => {
+		if (message.lotId === lotId) messages.value.unshift({ label: `Privé de ${message.username}`, content: message.content });
 	});
 
 	function sendMessage() {
-		if (!socket?.connected || !joined.value || sending.value || !draft.value.trim()) return;
+		const content = draft.value.trim();
+		if (!socket?.connected || !joined.value || sending.value || !content || unavailable.value) return;
+		const target = recipient.value;
 		sending.value = true;
 		chatError.value = '';
-		socket.emit('chat:send', { lotId, content: draft.value }, (res: { ok: boolean; reason?: string }) => {
+		socket.emit('chat:send', { lotId, content, recipientId: target?.id }, (res: { ok: boolean; reason?: string }) => {
 			sending.value = false;
-			if (res.ok) draft.value = '';
-			else chatError.value = res.reason ?? 'Envoi impossible';
+			if (!res.ok) {
+				chatError.value = res.reason ?? 'Envoi impossible';
+				return;
+			}
+			if (target) messages.value.unshift({ label: `Privé à ${target.username}`, content });
+			draft.value = '';
 		});
 	}
 
@@ -174,10 +188,16 @@
 		<section v-if="user">
 			<h2>Discussion</h2>
 			<form @submit.prevent="sendMessage">
+				<select v-model="recipientId" aria-label="Destinataire" :disabled="!joined || sending"
+					@change="setTyping(false); chatError = ''">
+					<option :value="null">Tout le monde</option>
+					<option v-if="unavailable" :value="recipientId" disabled>Destinataire absent</option>
+					<option v-for="p in recipients" :key="p.id" :value="p.id">Privé à {{ p.username }}</option>
+				</select>
 				<input v-model="draft" aria-label="Message" placeholder="Votre message"
-					@input="setTyping(!!draft.trim())" @blur="setTyping(false)"
+					@input="recipientId === null && setTyping(!!draft.trim())" @blur="setTyping(false)"
 					maxlength="500" required :disabled="!joined" :readonly="sending" />
-				<button :disabled="!joined || sending || !draft.trim()">Envoyer</button>
+				<button :disabled="!joined || sending || unavailable || !draft.trim()">Envoyer</button>
 				<p v-if="chatError" role="alert">{{ chatError }}</p>
 				<p v-if="typing.length" role="status">
 					{{ typing.join(', ') }} {{ typing.length === 1 ? 'est' : 'sont' }} en train d’écrire…
@@ -185,7 +205,7 @@
 			</form>
 			<ul aria-live="polite">
 				<li v-for="(message, index) in messages" :key="index">
-					<strong>{{ message.username }}</strong> {{ message.content }}
+					<strong>{{ message.label }}</strong> {{ message.content }}
 				</li>
 			</ul>
 		</section>

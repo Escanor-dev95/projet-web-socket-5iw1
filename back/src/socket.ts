@@ -182,8 +182,26 @@ export function initSocket(server: HttpServer) {
 			if (!content || content.length > 500) {
 				return ack?.({ ok: false, reason: 'Le message doit contenir entre 1 et 500 caractères' });
 			}
-			stopTyping(`lot:${lotId}`, socket.id);
-			io.to(`lot:${lotId}`).emit('chat:new', { lotId, username: user.username, content });
+			const room = `lot:${lotId}`;
+			stopTyping(room, socket.id);
+			const message = { lotId, username: user.username, content };
+			const recipientId = data.recipientId;
+			if (recipientId === undefined) {
+				io.to(room).emit('chat:new', message);
+				return ack?.({ ok: true });
+			}
+			if (!Number.isInteger(recipientId) || recipientId <= 0 || recipientId === user.id) {
+				return ack?.({ ok: false, reason: 'Destinataire invalide' });
+			}
+			let sent = false;
+			for (const socketId of io.sockets.adapter.rooms.get(room) ?? []) {
+				const target = io.sockets.sockets.get(socketId);
+				if (!target || target.data.user?.id !== recipientId) continue;
+				if (!target.data.session || !isSessionActive(target.data.session)) continue;
+				target.emit('chat:private', message);
+				sent = true;
+			}
+			if (!sent) return ack?.({ ok: false, reason: 'Destinataire absent de la salle' });
 			ack?.({ ok: true });
 		});
 
