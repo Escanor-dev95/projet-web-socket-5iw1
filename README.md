@@ -4,11 +4,11 @@ Projet de Web en Temps Réel (ESGI) : un site d'enchères en direct.
 
 ## Membres du groupe
 
-| Nom | Prénom | Classe |
-|---|---|---|
-| Nom | Prénom | Classe |
-| Nom | Prénom | Classe |
-| Nom | Prénom | Classe |
+| Nom       | Prénom        | Classe |
+| --------- | ------------- | ------ |
+| DELAPORTE | Alexy         | 5IWA   |
+| BARROSO   | Florian       | 5IWA   |
+| EL HADRI  | Youssef Nadir | 5IWA   |
 
 ## Prérequis
 
@@ -31,12 +31,12 @@ Projet de Web en Temps Réel (ESGI) : un site d'enchères en direct.
 
    Les valeurs de `.env.example` fonctionnent en local sans modification.
 
-   | Variable | Rôle | Valeur en local |
-   |---|---|---|
-   | `PORT` | Port du site sur votre machine | `3000` |
-   | `POSTGRES_USER` | Utilisateur de la base PostgreSQL | `auction` |
-   | `POSTGRES_PASSWORD` | Mot de passe de la base PostgreSQL | `auction` |
-   | `POSTGRES_DB` | Nom de la base PostgreSQL | `auction` |
+   | Variable            | Rôle                               | Valeur en local |
+   | ------------------- | ---------------------------------- | --------------- |
+   | `PORT`              | Port du site sur votre machine     | `3000`          |
+   | `POSTGRES_USER`     | Utilisateur de la base PostgreSQL  | `auction`       |
+   | `POSTGRES_PASSWORD` | Mot de passe de la base PostgreSQL | `auction`       |
+   | `POSTGRES_DB`       | Nom de la base PostgreSQL          | `auction`       |
 
 3. Lancer le projet (site + base de données) :
 
@@ -58,11 +58,11 @@ Cette commande crée les comptes de test, trois lots en vente et une actualité.
 
 ## Comptes de test
 
-| Rôle | Identifiant | Mot de passe |
-|---|---|---|
-| Admin (commissaire-priseur) | `admin` | `admin123` |
-| User (enchérisseur) | `alice` | `user123` |
-| User (enchérisseur) | `bob` | `user123` |
+| Rôle                        | Identifiant | Mot de passe |
+| --------------------------- | ----------- | ------------ |
+| Admin (commissaire-priseur) | `admin`     | `admin123`   |
+| User (enchérisseur)         | `alice`     | `user123`    |
+| User (enchérisseur)         | `bob`       | `user123`    |
 
 ## Site déployé
 
