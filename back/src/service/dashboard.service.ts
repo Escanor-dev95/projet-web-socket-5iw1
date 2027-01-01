@@ -1,5 +1,11 @@
 import { prisma } from "../db";
+import { roomParticipants } from "../socket";
 import { countConnectedUsers, sendToAdmins } from "./sse.service";
+
+function countBidders(lotId: number) {
+  const participants = [...roomParticipants(`lot:${lotId}`).values()];
+  return participants.filter((user) => user.role === "USER").length;
+}
 
 export async function sendDashboard() {
   const lots = await prisma.lot.findMany({
@@ -10,6 +16,6 @@ export async function sendDashboard() {
 
   sendToAdmins("dashboard", {
     connectedUsers: countConnectedUsers(),
-    lots: lots.map((lot) => ({ ...lot, bidders: 0 })),
+    lots: lots.map((lot) => ({ ...lot, bidders: countBidders(lot.id) })),
   });
 }

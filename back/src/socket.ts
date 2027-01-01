@@ -16,6 +16,18 @@ function validLotId(value: unknown): value is number {
 	return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
 }
 
+export function roomParticipants(room: string, typingOnly = false) {
+	// Un même utilisateur peut avoir plusieurs onglets dans la salle.
+	const participants = new Map<number, SessionIdentity['user']>();
+	for (const socketId of io.sockets.adapter.rooms.get(room) ?? []) {
+		const data = io.sockets.sockets.get(socketId)?.data;
+		if (typingOnly && !data?.typing?.has(room)) continue;
+		const user = data?.user;
+		if (user) participants.set(user.id, user);
+	}
+	return participants;
+}
+
 export function initSocket(server: HttpServer) {
 	io = new Server(server, {
 		transports: ['websocket'],
@@ -34,24 +46,13 @@ export function initSocket(server: HttpServer) {
 		}
 	});
 
-	function roomParticipants(room: string, typingOnly = false) {
-		// Un même utilisateur peut avoir plusieurs onglets dans la salle.
-		const participants = new Map<number, SessionIdentity['user']>();
-		for (const socketId of io.sockets.adapter.rooms.get(room) ?? []) {
-			const data = io.sockets.sockets.get(socketId)?.data;
-			if (typingOnly && !data?.typing?.has(room)) continue;
-			const user = data?.user;
-			if (user) participants.set(user.id, user);
-		}
-		return participants;
-	}
-
 	function sendPresence(room: string) {
 		if (!room.startsWith('lot:')) return;
 		io.to(room).emit('room:presence', {
 			lotId: Number(room.slice(4)),
 			participants: [...roomParticipants(room).values()],
 		});
+		sendDashboard().catch((error) => console.error('Mise à jour du tableau de bord impossible', error));
 	}
 
 	function sendTyping(room: string) {
