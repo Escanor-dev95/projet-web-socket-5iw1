@@ -66,4 +66,4 @@ Cette commande crée les comptes de test, trois lots en vente et une actualité.
 
 ## Site déployé
 
-URL : à compléter
+URL : https://encheres.escanordev.fr
